@@ -7,12 +7,21 @@
  * a scan that cries wolf over a publishable key — which is public by design —
  * teaches people to ignore it, which is how the real one gets through.
  *
- * Run: node --test test/scan.test.mjs
+ * Run: node --test test/
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-const { scanSource, scanAll, redact, detectAgent, summarise, LICENCE_KEY } = await import('../src/scan.js');
+const {
+  scanSource,
+  scanAll,
+  scanCookies,
+  truncatedSources,
+  redact,
+  detectAgent,
+  summarise,
+  LICENCE_KEY,
+} = await import('../src/scan.js');
 
 const LICENCE = 'UP_LIVE_' + 'a1b2c3d4'.repeat(4);
 const PUBLISHABLE = 'pk_live_' + 'f0'.repeat(20);
@@ -161,11 +170,21 @@ describe('working out whether an agent is here', () => {
     assert.equal(result.protected, true);
   });
 
-  it('recognises a solved challenge', () => {
+  it('recognises a solved challenge, and says the passport was readable', () => {
+    // The cookie only reaches this list through `document.cookie`, which
+    // cannot see an `HttpOnly` cookie. It is still evidence that an agent ran;
+    // it is not evidence that the cookie is set correctly.
     const result = detectAgent({ cookies: [{ name: 'relintio_passport' }] });
 
     assert.equal(result.protected, true);
     assert.equal(result.signals[0].signal, 'passport');
+    assert.equal(result.passportReadable, true);
+    assert.match(result.signals[0].detail, /page scripts can read it/);
+  });
+
+  it('does not claim a readable passport when there is none', () => {
+    assert.equal(detectAgent({ cookies: [{ name: 'cart' }] }).passportReadable, false);
+    assert.equal(detectAgent({}).passportReadable, false);
   });
 
   it('says nothing rather than guessing when there is no signal at all', () => {
@@ -183,6 +202,107 @@ describe('working out whether an agent is here', () => {
     const result = detectAgent({ requests: [{ url: 'https://api.relintio.com/v1/agent/verify' }] });
 
     assert.equal(result.verifyFromBrowser, true);
+  });
+});
+
+describe('a passport the page can read', () => {
+  it('is a finding rather than a green tick', () => {
+    // The flag exists to keep this cookie away from JavaScript. Reading it out
+    // of `document.cookie` is the flag not being set, so reporting it under
+    // "how we can tell the agent is working" gets the sign backwards.
+    const findings = scanCookies([{ name: 'relintio_passport' }, { name: 'cart' }]);
+
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0].severity, 'warning');
+    assert.equal(findings[0].kind, 'readable_passport_cookie');
+  });
+
+  it('says what is wrong and what to set', () => {
+    const [finding] = scanCookies([{ name: 'relintio_passport' }]);
+
+    assert.match(finding.detail, /HttpOnly/);
+    assert.match(finding.detail, /Secure/);
+    assert.match(finding.detail, /SameSite/);
+  });
+
+  it('finds nothing in a jar without one', () => {
+    assert.deepEqual(scanCookies([{ name: 'session' }]), []);
+    assert.deepEqual(scanCookies([]), []);
+    assert.deepEqual(scanCookies(null), []);
+  });
+
+  it('leads the panel, and outranks a clean verdict', () => {
+    const summary = summarise(scanCookies([{ name: 'relintio_passport' }]), { protected: true });
+
+    assert.notEqual(summary.status, 'ok');
+    assert.equal(summary.status, 'warning');
+    assert.match(summary.headline, /readable by page scripts/);
+  });
+
+  it('does not outrank a leaked licence key', () => {
+    const summary = summarise(
+      [...scanAll([source(`k='${LICENCE}'`)]), ...scanCookies([{ name: 'relintio_passport' }])],
+      { protected: true },
+    );
+
+    assert.equal(summary.status, 'critical');
+  });
+});
+
+describe('a source that was only read in part', () => {
+  it('is carried through rather than dropped', () => {
+    const cut = truncatedSources([
+      { label: 'bundle.js', truncated: true },
+      { label: 'app.js' },
+      { label: 'page markup', truncated: false },
+    ]);
+
+    assert.equal(cut.length, 1);
+    assert.equal(cut[0].label, 'bundle.js');
+  });
+
+  it('never lets the verdict read as clean', () => {
+    // This is the whole defect. The tail of the bundle is where a key appended
+    // by a build step lands, and it is the part that was dropped. "No
+    // findings" over it is the extension telling the reader the opposite of
+    // what happened.
+    const summary = summarise([], { protected: true }, [
+      { label: 'page markup' },
+      { label: 'bundle.js', truncated: true },
+    ]);
+
+    assert.notEqual(summary.status, 'ok');
+    assert.equal(summary.status, 'incomplete');
+    assert.match(summary.headline, /too large to read in full/);
+    assert.match(summary.detail, /bundle\.js/);
+  });
+
+  it('counts them, and outranks "no agent found"', () => {
+    // A truncated source is a plausible reason the agent was not detected, so
+    // reporting the absence first would be a guess presented as a result.
+    const summary = summarise([], { protected: false }, [
+      { label: 'one.js', truncated: true },
+      { label: 'two.js', truncated: true },
+    ]);
+
+    assert.equal(summary.status, 'incomplete');
+    assert.match(summary.headline, /^2 sources/);
+  });
+
+  it('still puts a leaked key first', () => {
+    const summary = summarise(
+      scanAll([source(`k='${LICENCE}'`)]),
+      { protected: true },
+      [{ label: 'bundle.js', truncated: true }],
+    );
+
+    assert.equal(summary.status, 'critical');
+  });
+
+  it('says nothing when every source was read whole', () => {
+    const summary = summarise([], { protected: true }, [{ label: 'bundle.js', truncated: false }]);
+
+    assert.equal(summary.status, 'ok');
   });
 });
 

@@ -12,35 +12,61 @@
  * survive structured cloning.
  */
 export async function collectFromPage() {
+  // Counted in UTF-16 characters rather than bytes, because that is what
+  // `String.prototype.slice` counts and a cap that lies about its own unit is
+  // the sort of thing that gets rediscovered during an incident.
   const MAX_SOURCE_BYTES = 2_000_000;
   const MAX_SOURCES = 40;
 
   const sources = [];
   const errors = [];
 
+  /**
+   * Cut a source down to the cap, and say so when we did.
+   *
+   * A source that was cut short has not been scanned. The part that was
+   * dropped is exactly where a key appended to the end of a bundle would sit,
+   * so the result carries `truncated` through to the popup, which refuses to
+   * call the page clean while any source is marked. The message below is the
+   * same treatment the script cap already gets, because both are the scan
+   * failing to look rather than the scan finding nothing.
+   */
+  const clip = (source) => {
+    const full = String(source.body ?? '');
+    const truncated = full.length > MAX_SOURCE_BYTES;
+
+    if (truncated) {
+      errors.push(
+        `${source.label} is ${full.length} characters and only the first ${MAX_SOURCE_BYTES} were read. `
+        + 'The rest was not scanned, so nothing here can be called clean until you check it by hand.'
+      );
+    }
+
+    return { ...source, body: full.slice(0, MAX_SOURCE_BYTES), truncated };
+  };
+
   // The page markup with script bodies removed, because each inline script is
   // collected separately below. Without this, one key in one inline script is
-  // found twice — once here and once there — and the panel reports two leaks
+  // found twice (once here and once there), and the panel reports two leaks
   // where there is one. What is left still matters: a key pasted into a
   // `data-` attribute, a meta tag, or a hidden input is invisible to a scan of
   // the scripts alone.
-  sources.push({
+  sources.push(clip({
     label: 'page markup',
     url: location.href,
     body: document.documentElement.outerHTML
-      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '<script></script>')
-      .slice(0, MAX_SOURCE_BYTES),
-  });
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '<script></script>'),
+  }));
 
   const scripts = [...document.querySelectorAll('script')];
 
   for (const [index, script] of scripts.entries()) {
     if (!script.src) {
       if (script.textContent) {
-        sources.push({
+        sources.push(clip({
           label: `inline script #${index + 1}`,
-          body: script.textContent.slice(0, MAX_SOURCE_BYTES),
-        });
+          body: script.textContent,
+        }));
       }
 
       continue;
@@ -55,8 +81,8 @@ export async function collectFromPage() {
 
     try {
       // Same-origin and CORS-permitted scripts only. A cross-origin bundle
-      // the browser will not hand us is one we cannot read — reported rather
-      // than counted as clean.
+      // the browser will not hand us is one we cannot read. It is reported
+      // rather than counted as clean.
       const response = await fetch(script.src, { credentials: 'omit', cache: 'force-cache' });
 
       if (!response.ok) {
@@ -66,18 +92,20 @@ export async function collectFromPage() {
 
       const body = await response.text();
 
-      sources.push({
+      sources.push(clip({
         label: new URL(script.src, location.href).pathname.split('/').pop() || script.src,
         url: script.src,
-        body: body.slice(0, MAX_SOURCE_BYTES),
-      });
+        body,
+      }));
     } catch {
-      errors.push(`Could not read ${script.src} — it is served without CORS, so this scan cannot see inside it.`);
+      errors.push(`Could not read ${script.src} (served without CORS, so this scan cannot see inside it).`);
     }
   }
 
-  // Non-HttpOnly cookies only, which is the point: the passport cookie is set
-  // HttpOnly by every agent, so seeing it here would itself be a finding.
+  // `document.cookie` returns only the cookies without `HttpOnly`, which is
+  // the point: every agent sets the passport cookie `HttpOnly`, so a passport
+  // appearing in this list is a finding rather than proof of health. `scan.js`
+  // is what turns it into one.
   const cookies = document.cookie
     .split(';')
     .map((part) => part.split('=')[0].trim())

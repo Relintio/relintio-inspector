@@ -29,14 +29,13 @@ English (United Kingdom)
 > challenge passports and request signatures. One in a frontend bundle is a
 > pass through that site's firewall for anyone who opens devtools. Relintio
 > Inspector scans the page markup, every inline script and every bundle it can
-> read, and shows you the key redacted — enough to find it in your source, not
+> read, and shows you the key redacted, which is enough to find it in your source but not
 > enough to use.
 >
-> **Is an agent running here?** It looks for four independent signals: the SDK
-> package name in a bundle, calls to the Relintio decision endpoint,
-> `X-Relintio` response headers, and the challenge passport cookie. Any one of
-> them can be missing on a perfectly healthy install, so it checks all four and
-> tells you which ones it found.
+> **Is an agent running here?** It looks for three independent signals: the SDK
+> package name in a bundle, calls to the Relintio decision endpoint, and the
+> challenge passport cookie. Any one of them can be missing on a perfectly
+> healthy install, so it checks all three and tells you which ones it found.
 >
 > It also tells you what it could not see. A bundle served without CORS is a
 > bundle this cannot read, and it says so rather than reporting the page clean.
@@ -45,7 +44,7 @@ English (United Kingdom)
 >
 > There is no background process and no content script. Nothing runs until you
 > click the icon, and then only on that tab. It asks for `activeTab` and
-> `scripting` — the smallest permissions that can do this at all — and it has
+> `scripting` (the smallest permissions that can do this at all) and it has
 > no network access of its own. Nothing you look at is sent anywhere.
 >
 > It will never tell you a site is unprotected. A server-side agent enforces
@@ -87,9 +86,9 @@ data" and check all three certification boxes.
 1280×800 or 640×400, at least one, at most five. Take these against a real
 page:
 
-1. A page with a leaked licence key — the "Action needed" state.
-2. A protected page — the "Protected" state with all four signals.
-3. A page where a bundle could not be read — the "What this scan could not see"
+1. A page with a leaked licence key, showing the "Action needed" state.
+2. A protected page, showing the "Protected" state with all three signals.
+3. A page where a bundle could not be read, showing "What this scan could not see"
    section.
 
 ## Store assets
@@ -97,7 +96,7 @@ page:
 | Asset | Size | Source |
 | --- | --- | --- |
 | Item icon | 128×128 | `icons/icon128.png` |
-| Small promo tile | 440×280 | Needs producing — the mark on `#0a0a0b` with the product name. |
+| Small promo tile | 440×280 | Needs producing: the mark on `#0a0a0b` with the product name. |
 | Marquee promo tile | 1400×560 | Optional. Only shown to featured items. |
 
 ## Before submitting
@@ -112,6 +111,6 @@ page:
 
 A Chrome Web Store listing carries a `nofollow` link, so it passes no direct
 PageRank. What it does is register the product on a high-authority domain
-Google crawls constantly, which helps entity association and brand search — and
+Google crawls constantly, which helps entity association and brand search, and
 the listing itself ranks for "relintio" queries. Treat it as presence rather
 than as link equity, and make the listing good on its own terms.

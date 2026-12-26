@@ -2,12 +2,12 @@
  * What the extension actually looks for.
  *
  * Kept as pure functions with no `chrome.*` and no DOM, so it can be tested in
- * Node — which matters more here than usual. This is the only part of the
+ * Node. That matters more here than usual. This is the only part of the
  * extension that can be wrong in a way that hurts someone: a scanner that
  * misses a published licence key tells a developer their site is fine when it
  * is not, and one that prints the key it found has published it a second time.
  *
- * Run: node --test test/scan.test.mjs
+ * Run: node --test test/
  */
 
 /**
@@ -28,19 +28,32 @@ export const LICENCE_KEY = /\bUP_(?:LIVE|TEST)_[A-Za-z0-9_-]{8,}/g;
  * A publishable key.
  *
  * `pk_live_` + 40 hex. Public by design, scoped to `decision:read`, and
- * expected in frontend code — finding one is how we know an SDK is installed
+ * expected in frontend code. Finding one is how we know an SDK is installed
  * rather than a problem to report.
  */
 export const PUBLISHABLE_KEY = /\bpk_(?:live|test)_[A-Za-z0-9]{16,}/g;
 
 export const SEVERITY_CRITICAL = 'critical';
+
+/**
+ * Something is wrong and worth fixing, but nothing has been published.
+ *
+ * The gap between `critical` and `info`. A cookie missing a flag is not the
+ * same incident as a licence key in a bundle, and calling it one would teach
+ * people to skim past both.
+ */
+export const SEVERITY_WARNING = 'warning';
+
 export const SEVERITY_INFO = 'info';
+
+/** The cookie an agent mints once a visitor has solved a challenge. */
+export const PASSPORT_COOKIE = 'relintio_passport';
 
 /**
  * How much of a key is ever shown.
  *
  * Enough to find it in your own source, not enough to use. The extension must
- * not become the second place a key was published — a screenshot of this popup
+ * not become the second place a key was published: a screenshot of this popup
  * would otherwise carry the whole credential.
  */
 const VISIBLE_PREFIX = 12;
@@ -105,7 +118,7 @@ export function scanAll(sources) {
 
   for (const source of Array.isArray(sources) ? sources : []) {
     for (const finding of scanSource(source)) {
-      // The same bundle is often loaded twice — once as a `<script src>` and
+      // The same bundle is often loaded twice: once as a `<script src>` and
       // again from the HTML that references it. One key reported twice reads
       // as two leaks.
       const key = `${finding.kind}:${finding.redacted}:${finding.url ?? finding.label}:${finding.line}`;
@@ -122,8 +135,48 @@ export function scanAll(sources) {
   return findings.sort((a, b) => severityRank(a) - severityRank(b));
 }
 
+/**
+ * What the cookie jar says, when what it says is a problem.
+ *
+ * `document.cookie` cannot see an `HttpOnly` cookie, so a passport read out of
+ * it is a passport that page scripts can read. That is the thing the flag
+ * exists to stop, which makes it a finding of this scan rather than evidence
+ * that the agent is working.
+ *
+ * @param {Array<{name: string}>} cookies
+ * @returns {Array<{severity: string, kind: string, label: string, where: string, detail: string}>}
+ */
+export function scanCookies(cookies) {
+  const names = (Array.isArray(cookies) ? cookies : []).map((cookie) => String(cookie?.name ?? ''));
+
+  if (!names.includes(PASSPORT_COOKIE)) {
+    return [];
+  }
+
+  return [{
+    severity: SEVERITY_WARNING,
+    kind: 'readable_passport_cookie',
+    label: PASSPORT_COOKIE,
+    where: 'document.cookie',
+    detail: `The ${PASSPORT_COOKIE} cookie was read out of document.cookie, so page scripts can read it too. A passport is the proof that a challenge was solved; any script on the page, including one that arrived through a dependency, can copy it and reuse it elsewhere. Set HttpOnly on the cookie so the browser stops handing it to JavaScript, and set Secure and SameSite alongside it.`,
+  }];
+}
+
+/**
+ * The sources the collector had to cut short.
+ *
+ * @param {Array<{label: string, truncated?: boolean}>} sources
+ */
+export function truncatedSources(sources) {
+  return (Array.isArray(sources) ? sources : []).filter((source) => source?.truncated === true);
+}
+
 function severityRank(finding) {
-  return finding.severity === SEVERITY_CRITICAL ? 0 : 1;
+  if (finding.severity === SEVERITY_CRITICAL) {
+    return 0;
+  }
+
+  return finding.severity === SEVERITY_WARNING ? 1 : 2;
 }
 
 function lineOf(body, index) {
@@ -209,17 +262,26 @@ export function detectAgent(evidence = {}) {
     });
   }
 
-  if (cookies.some((cookie) => cookie?.name === 'relintio_passport')) {
-    signals.push({ signal: 'passport', detail: 'This browser holds a solved challenge passport.' });
+  // A passport proves an agent ran, so it stays here as evidence. What it is
+  // not is a green tick: it reached this list through `document.cookie`, which
+  // only sees cookies without `HttpOnly`. `scanCookies` reports that half.
+  const passportReadable = cookies.some((cookie) => cookie?.name === PASSPORT_COOKIE);
+
+  if (passportReadable) {
+    signals.push({
+      signal: 'passport',
+      detail: 'This browser holds a solved challenge passport, and page scripts can read it.',
+    });
   }
 
   return {
     protected: signals.length > 0,
     signals,
+    passportReadable,
     // `/agent/verify` is only ever called by an agent holding a licence key,
     // which is a server. Seeing it from a browser means the licence key is in
-    // the browser — the same incident the scanner looks for, arriving by a
-    // different route.
+    // the browser. It is the same incident the scanner looks for, arriving by
+    // a different route.
     verifyFromBrowser: endpoints.has('/agent/verify'),
   };
 }
@@ -237,11 +299,21 @@ function normaliseHeaders(headers) {
 /**
  * Turn findings into the one sentence the popup leads with.
  *
- * A leaked licence key outranks everything, including "no agent found" — a
+ * A leaked licence key outranks everything, including "no agent found". A
  * page with a published key and no working agent is in the worst state
  * available, and reporting the missing agent first would bury it.
+ *
+ * Below the incidents sits a state that is neither: `incomplete`, for a scan
+ * that did not read everything it was given. A source cut short at the size
+ * cap is the part of a bundle nobody looked at, and it is exactly where a key
+ * appended by a build step would be. Saying "clean" over it is the failure
+ * this extension exists to prevent, applied to itself.
+ *
+ * @param {Array<{severity: string, kind: string, detail?: string}>} findings
+ * @param {{protected?: boolean, verifyFromBrowser?: boolean}} detection
+ * @param {Array<{label: string, truncated?: boolean}>} sources
  */
-export function summarise(findings, detection) {
+export function summarise(findings, detection, sources = []) {
   // Counted by distinct key, not by occurrence. One key that appears in the
   // page markup and again in the bundle it was inlined into is one leak, and
   // "3 licence keys are readable" for a single mistake is the kind of number
@@ -266,7 +338,31 @@ export function summarise(findings, detection) {
     return {
       status: 'critical',
       headline: 'This page is calling /agent/verify from the browser',
-      detail: 'That endpoint answers with the whole policy and is only ever called by an agent holding a licence key. A browser reaching it means the key is in the browser, even though this scan did not find it in the source — check for one assembled at runtime.',
+      detail: 'That endpoint answers with the whole policy and is only ever called by an agent holding a licence key. A browser reaching it means the key is in the browser, even though this scan did not find it in the source. Check for one assembled at runtime.',
+    };
+  }
+
+  const readablePassport = findings.find((f) => f.kind === 'readable_passport_cookie');
+
+  if (readablePassport) {
+    return {
+      status: 'warning',
+      headline: 'The challenge passport cookie is readable by page scripts',
+      detail: readablePassport.detail,
+    };
+  }
+
+  const cutShort = truncatedSources(sources);
+
+  if (cutShort.length > 0) {
+    const named = cutShort.map((source) => source.label).join(', ');
+
+    return {
+      status: 'incomplete',
+      headline: cutShort.length === 1
+        ? 'One source was too large to read in full'
+        : `${cutShort.length} sources were too large to read in full`,
+      detail: `Only the beginning of ${named} was read, so this page has not been fully scanned and nothing below can be called clean. A key added at the end of a bundle would sit in the part that was dropped. Search the rest for UP_LIVE_ and UP_TEST_ by hand, or re-run against an unminified build.`,
     };
   }
 
@@ -284,7 +380,7 @@ export function summarise(findings, detection) {
     status: 'ok',
     headline: 'Relintio is running on this page',
     detail: publishable.length > 0
-      ? 'A publishable key is present, which is correct — it is public by design and can only ask for a verdict.'
+      ? 'A publishable key is present, which is correct: it is public by design and can only ask for a verdict.'
       : 'No credential is exposed in the page source.',
   };
 }

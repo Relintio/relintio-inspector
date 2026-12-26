@@ -72,6 +72,13 @@
 
         .status-critical { color: var(--critical); }
         .status-critical .dot { background: var(--critical); }
+        .status-warning { color: var(--accent); }
+        .status-warning .dot { background: var(--accent); }
+        /* Not a shade of green. A scan that stopped early has to look unlike
+           a scan that finished, or the badge does the lying the panel is
+           supposed to prevent. */
+        .status-incomplete { color: var(--accent); }
+        .status-incomplete .dot { background: var(--accent); }
         .status-ok { color: var(--ok); }
         .status-ok .dot { background: var(--ok); }
         .status-unknown { color: var(--fg-faint); }
@@ -104,6 +111,15 @@
 
         .row:last-child { margin-bottom: 0; }
         .row.critical { border-color: rgba(240, 85, 77, .45); }
+        .row.warning { border-color: rgba(237, 184, 30, .45); }
+
+        .row .note {
+            display: block;
+            font-size: 11px;
+            color: var(--fg-dim);
+            margin-top: 4px;
+            line-height: 1.5;
+        }
 
         .row .body { min-width: 0; flex: 1; }
 

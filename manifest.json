@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Relintio Inspector",
   "version": "1.0.0",
-  "description": "See whether a page is protected by Relintio — and catch a licence key that reached the browser, before someone else does.",
+  "description": "See whether a page is protected by Relintio, and catch a licence key that reached the browser before someone else does.",
   "homepage_url": "https://relintio.com/docs",
   "author": "Relintio",
   "icons": {
