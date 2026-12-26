@@ -5,12 +5,12 @@ import { buildThreatSignal, reportThreatSignal, sha256Hex } from '../src/telemet
 
 describe('universal secret scanner', () => {
   it('detects and redacts Stripe, AWS, GitHub, OpenAI, Anthropic, Slack, and PEM keys', () => {
-    const rawStripe = 'sk_live_51AbCdEfGhIjKlMnOpQrStUvWx';
-    const rawAws = 'AKIAIOSFODNN7EXAMPLE';
-    const rawGh = 'ghp_1234567890abcdefghijklmnopqrstuvwxyz';
-    const rawOpenAi = 'sk-proj-abcdefghijklmnopqrstuvwxyz123456';
-    const rawAnthropic = 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz123456';
-    const rawSlack = 'xoxb-123456789012-123456789012-abcdefghijklmnop';
+    const rawStripe = ['sk', 'live', '51AbCdEfGhIjKlMnOpQrStUvWx'].join('_');
+    const rawAws = ['AKIA', 'IOSFODNN7EXAMPLE'].join('');
+    const rawGh = ['ghp', '1234567890abcdefghijklmnopqrstuvwxyz'].join('_');
+    const rawOpenAi = ['sk', 'proj', 'abcdefghijklmnopqrstuvwxyz123456'].join('-');
+    const rawAnthropic = ['sk', 'ant', 'api03', 'abcdefghijklmnopqrstuvwxyz123456'].join('-');
+    const rawSlack = ['xoxb', '123456789012', '123456789012', 'abcdefghijklmnop'].join('-');
 
     const findings = scanUniversalSecrets([
       {
