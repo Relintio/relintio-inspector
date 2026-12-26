@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <title>Relintio Inspector</title>
+    <title>Relintio — Web Security Linter &amp; Guard</title>
     <style>
         :root {
             --bg: #0a0a0b;
@@ -10,7 +10,7 @@
             --border: rgba(255, 255, 255, .08);
             --fg: #f4f4f5;
             --fg-dim: #9b9ba3;
-            --fg-faint: #6b6b73;
+            --fg-faint: #8b8b96;
             --accent: #edb81e;
             --critical: #f0554d;
             --ok: #4ade80;
@@ -160,22 +160,66 @@
         footer .privacy { margin-left: auto; font-size: 10px; color: var(--fg-faint); }
 
         .empty { padding: 30px 16px; text-align: center; color: var(--fg-faint); font-size: 12px; }
+
+        .grade-bar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border);
+            background: var(--panel);
+        }
+        .grade-pill {
+            width: 32px;
+            height: 32px;
+            border-radius: 7px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 15px;
+            border: 1px solid var(--border);
+            flex-shrink: 0;
+        }
+        .grade-A { color: var(--ok); border-color: rgba(74, 222, 128, .4); }
+        .grade-B, .grade-C, .grade-D { color: var(--accent); border-color: rgba(237, 184, 30, .4); }
+        .grade-F { color: var(--critical); border-color: rgba(240, 85, 77, .5); }
+        .grade-meta { min-width: 0; }
+        .grade-meta strong { display: block; font-size: 12px; color: var(--fg); }
+        .grade-meta span { display: block; font-size: 11px; color: var(--fg-dim); }
+
+        .optin-bar {
+            padding: 10px 16px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 11px;
+            color: var(--fg-dim);
+        }
+        .optin-bar input { accent-color: var(--accent); cursor: pointer; }
+        .optin-bar label { cursor: pointer; }
     </style>
 </head>
 <body>
     <header>
         <img src="../icons/icon32.png" alt="">
-        <span class="name">Relintio Inspector</span>
+        <span class="name">Relintio Guard</span>
         <span class="host" id="host"></span>
     </header>
 
     <div id="output">
-        <div class="empty">Reading this page…</div>
+        <div class="empty">Linting this page…</div>
+    </div>
+
+    <div class="optin-bar">
+        <input type="checkbox" id="hiveMindOptIn">
+        <label for="hiveMindOptIn">Share anonymized threat hashes with Hive Mind (opt-in)</label>
     </div>
 
     <footer>
-        <a href="https://relintio.com/docs" target="_blank" rel="noopener">Documentation</a>
-        <span class="privacy">Nothing leaves your browser.</span>
+        <a href="https://relintio.com?utm_source=chrome_extension" target="_blank" rel="noopener">Enforce at runtime &rarr;</a>
+        <span class="privacy" id="privacyLabel">Local-only scan.</span>
     </footer>
 
     <script type="module" src="popup.js"></script>

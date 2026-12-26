@@ -1,8 +1,12 @@
 import { collectFromPage } from './collect.js';
 import { detectAgent, scanAll, scanCookies, summarise, truncatedSources } from './scan.js';
+import { scanUniversalSecrets, scanBrowserThreats, gradePage } from './guard.js';
+import { buildThreatSignal, reportThreatSignal } from './telemetry.js';
 
 const output = document.getElementById('output');
 const host = document.getElementById('host');
+const optInBox = document.getElementById('hiveMindOptIn');
+const privacyLabel = document.getElementById('privacyLabel');
 
 /**
  * Everything rendered here goes through `text()` or is built with
@@ -177,7 +181,58 @@ function renderGaps(errors) {
   return section;
 }
 
+function renderGrade(grade) {
+  const bar = element('div', 'grade-bar');
+  const pill = element('div', `grade-pill grade-${grade.grade === '—' ? 'B' : grade.grade}`, grade.grade);
+  const meta = element('div', 'grade-meta');
+  meta.appendChild(element('strong', null, `Linted at the Door · ${grade.label}`));
+  meta.appendChild(element('span', null, grade.score !== null ? `Local security score: ${grade.score}/100` : 'Partial scan — some bundles could not be read'));
+  bar.appendChild(pill);
+  bar.appendChild(meta);
+  return bar;
+}
+
+function renderThreats(threats) {
+  if (threats.length === 0) {
+    return null;
+  }
+
+  const section = element('section');
+  section.appendChild(element('h2', null, 'Browser guard'));
+
+  for (const threat of threats) {
+    const row = element('div', `row ${threat.severity}`);
+    const body = element('div', 'body');
+    body.appendChild(element('code', null, threat.title));
+    body.appendChild(element('span', 'note', threat.detail));
+    if (threat.where) {
+      body.appendChild(element('span', 'where', threat.where));
+    }
+    row.appendChild(body);
+    section.appendChild(row);
+  }
+
+  return section;
+}
+
+async function initOptInToggle() {
+  if (!chrome.storage?.local || !optInBox) return false;
+  const stored = await chrome.storage.local.get({ hiveMindOptIn: false });
+  optInBox.checked = Boolean(stored.hiveMindOptIn);
+  if (privacyLabel) {
+    privacyLabel.textContent = optInBox.checked ? 'Opt-in threat hashes active.' : 'Local-only scan.';
+  }
+  optInBox.addEventListener('change', async () => {
+    await chrome.storage.local.set({ hiveMindOptIn: optInBox.checked });
+    if (privacyLabel) {
+      privacyLabel.textContent = optInBox.checked ? 'Opt-in threat hashes active.' : 'Local-only scan.';
+    }
+  });
+  return optInBox.checked;
+}
+
 async function run() {
+  const optedIn = await initOptInToggle();
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
   if (!tab?.id || !/^https?:/.test(tab.url ?? '')) {
@@ -214,16 +269,33 @@ async function run() {
     return;
   }
 
-  const findings = [...scanAll(collected.sources), ...scanCookies(collected.cookies)];
+  const findings = [
+    ...scanAll(collected.sources),
+    ...scanUniversalSecrets(collected.sources),
+    ...scanCookies(collected.cookies),
+  ];
+  const threats = scanBrowserThreats({
+    sources: collected.sources,
+    cookies: collected.cookies,
+    url: collected.url,
+  });
   const detection = detectAgent({
     sources: collected.sources,
     requests: collected.requests,
     cookies: collected.cookies,
   });
+  const summary = summarise(findings, detection, collected.sources);
+  const grade = gradePage({
+    findings,
+    threats,
+    incomplete: summary.status === 'incomplete' || (collected.errors ?? []).length > 0,
+  });
 
   const nodes = [
-    renderSummary(summarise(findings, detection, collected.sources)),
+    renderGrade(grade),
+    renderSummary(summary),
     renderFindings(findings),
+    renderThreats(threats),
     renderWarnings(findings),
     renderTruncated(collected.sources ?? []),
     renderDetection(detection),
@@ -231,6 +303,16 @@ async function run() {
   ].filter(Boolean);
 
   output.replaceChildren(...nodes);
+
+  if (optedIn) {
+    try {
+      const hostname = new URL(tab.url).hostname;
+      const signal = await buildThreatSignal({ hostname, findings, threats, version: chrome.runtime.getManifest().version });
+      await reportThreatSignal(signal, { optedIn: true });
+    } catch {
+      // Never block or error the popup on telemetry.
+    }
+  }
 }
 
 run();
