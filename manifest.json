@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Relintio — Web Security Linter & Guard",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Lint any website at the door: catch leaked API keys, skimmer scripts, insecure cookies, and inspect Relintio runtime protection.",
   "homepage_url": "https://relintio.com",
   "author": "Relintio",
@@ -22,6 +22,16 @@
     }
   },
   "permissions": ["activeTab", "scripting", "storage"],
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["src/content-watch.js"],
+      "run_at": "document_idle"
+    }
+  ],
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'none'"
   }

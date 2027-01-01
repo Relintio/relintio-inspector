@@ -328,6 +328,22 @@ async function run() {
 
   output.replaceChildren(...nodes);
 
+  // Sync the toolbar icon badge with the deep bundle scan results.
+  try {
+    const criticalCount = findings.filter((f) => f.severity === 'critical').length
+      + threats.filter((t) => t.severity === 'critical').length;
+    const warningCount = findings.filter((f) => f.severity === 'warning').length
+      + threats.filter((t) => t.severity === 'warning').length;
+    chrome.runtime.sendMessage({
+      type: 'relintio:tab_signal',
+      tabId: tab.id,
+      criticalCount,
+      warningCount,
+    });
+  } catch {
+    // Ignore if service worker is inactive
+  }
+
   if (optedIn) {
     try {
       const hostname = new URL(tab.url).hostname;
