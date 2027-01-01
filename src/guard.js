@@ -5,7 +5,7 @@
  * runs 100% locally on the user's CPU inside the active tab snapshot.
  */
 
-import { redact, SEVERITY_CRITICAL, SEVERITY_WARNING, PASSPORT_COOKIE } from './scan.js';
+import { isPlaceholderSecret, redact, SEVERITY_CRITICAL, SEVERITY_WARNING, PASSPORT_COOKIE } from './scan.js';
 
 export const UNIVERSAL_SECRET_PATTERNS = [
   { kind: 'stripe_secret_key', provider: 'Stripe', pattern: /\b(?:sk|rk)_live_[A-Za-z0-9]{16,}/g, severity: SEVERITY_CRITICAL },
@@ -36,6 +36,10 @@ export const THREAT_PATTERNS = [
 
 const SENSITIVE_COOKIE_RE = /(?:^|[_-])(session|sessid|token|jwt|auth|access_token|id_token)(?:$|[_-])/i;
 
+// Double-submit CSRF cookies (Laravel XSRF-TOKEN, Angular/Rails/Django CSRF)
+// are intentionally readable by frontend JavaScript and must not be flagged.
+const CSRF_COOKIE_RE = /^(?:xsrf|csrf)[_-]?token$|^(?:_csrf|csrftoken|__host-csrf|__secure-csrf)/i;
+
 function lineOf(body, index) {
   let line = 1;
   for (let i = 0; i < index; i += 1) {
@@ -60,6 +64,10 @@ export function scanUniversalSecrets(sources) {
       const expr = new RegExp(rule.pattern.source, rule.pattern.flags);
       let match;
       while ((match = expr.exec(body)) !== null) {
+        if (isPlaceholderSecret(match[0])) {
+          if (match[0].length === 0) expr.lastIndex += 1;
+          continue;
+        }
         const redacted = redact(match[0]);
         const dedupeKey = `${rule.kind}:${redacted}:${source.url ?? source.label}`;
         if (!seen.has(dedupeKey)) {
@@ -103,6 +111,10 @@ export function scanBrowserThreats({ sources = [], cookies = [], url = '' } = {}
 
   const seenPatterns = new Set();
   for (const source of Array.isArray(sources) ? sources : []) {
+    // Only scan executable JS sources for eval/document.write skimmers —
+    // never prose or documentation inside HTML markup.
+    if (source?.label === 'page markup') continue;
+
     const body = String(source?.body ?? '');
     if (body === '') continue;
 
@@ -110,6 +122,10 @@ export function scanBrowserThreats({ sources = [], cookies = [], url = '' } = {}
       const expr = new RegExp(rule.pattern.source, rule.pattern.flags);
       const match = expr.exec(body);
       if (match) {
+        // Ignore quoted documentation/example strings (e.g. "eval(atob(...))")
+        const prevChar = match.index > 0 ? body[match.index - 1] : '';
+        if (prevChar === '"' || prevChar === '\'' || prevChar === '`') continue;
+
         const key = `${rule.kind}:${source.label}`;
         if (!seenPatterns.has(key)) {
           seenPatterns.add(key);
@@ -127,7 +143,7 @@ export function scanBrowserThreats({ sources = [], cookies = [], url = '' } = {}
 
   const exposedAuthCookies = (Array.isArray(cookies) ? cookies : [])
     .map((c) => String(c?.name ?? ''))
-    .filter((name) => name && name !== PASSPORT_COOKIE && SENSITIVE_COOKIE_RE.test(name));
+    .filter((name) => name && name !== PASSPORT_COOKIE && !CSRF_COOKIE_RE.test(name) && SENSITIVE_COOKIE_RE.test(name));
 
   if (exposedAuthCookies.length > 0) {
     threats.push({

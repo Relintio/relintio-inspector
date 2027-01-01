@@ -199,6 +199,47 @@
         }
         .optin-bar input { accent-color: var(--accent); cursor: pointer; }
         .optin-bar label { cursor: pointer; }
+
+        .hive-prompt {
+            padding: 12px 16px;
+            border-top: 1px solid rgba(237, 184, 30, .28);
+            background: rgba(237, 184, 30, .06);
+        }
+        .hive-prompt[hidden] { display: none; }
+        .hive-prompt-title {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--fg);
+            margin-bottom: 4px;
+        }
+        .hive-prompt-copy {
+            font-size: 11px;
+            line-height: 1.45;
+            color: var(--fg-dim);
+            margin-bottom: 10px;
+        }
+        .hive-prompt-actions {
+            display: flex;
+            gap: 8px;
+        }
+        .hive-btn {
+            flex: 1;
+            padding: 6px 10px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+            border: 1px solid var(--border);
+            background: transparent;
+            color: var(--fg-dim);
+        }
+        .hive-btn:hover { color: var(--fg); border-color: rgba(255, 255, 255, .18); }
+        .hive-btn.is-primary {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #09090b;
+        }
+        .hive-btn.is-primary:hover { filter: brightness(1.06); color: #09090b; }
     </style>
 </head>
 <body>
@@ -210,6 +251,15 @@
 
     <div id="output">
         <div class="empty">Linting this page…</div>
+    </div>
+
+    <div class="hive-prompt" id="hivePrompt" hidden>
+        <div class="hive-prompt-title">Help protect the web with Hive Mind?</div>
+        <div class="hive-prompt-copy">Share anonymized SHA-256 threat hashes when leaks or skimmers are found. Zero URLs, zero secrets, zero PII.</div>
+        <div class="hive-prompt-actions">
+            <button type="button" class="hive-btn is-primary" id="hiveAcceptBtn">Enable Hive Mind</button>
+            <button type="button" class="hive-btn" id="hiveDeclineBtn">Keep Local-Only</button>
+        </div>
     </div>
 
     <div class="optin-bar">

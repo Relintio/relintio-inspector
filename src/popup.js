@@ -7,6 +7,9 @@ const output = document.getElementById('output');
 const host = document.getElementById('host');
 const optInBox = document.getElementById('hiveMindOptIn');
 const privacyLabel = document.getElementById('privacyLabel');
+const hivePrompt = document.getElementById('hivePrompt');
+const hiveAcceptBtn = document.getElementById('hiveAcceptBtn');
+const hiveDeclineBtn = document.getElementById('hiveDeclineBtn');
 
 /**
  * Everything rendered here goes through `text()` or is built with
@@ -215,20 +218,41 @@ function renderThreats(threats) {
   return section;
 }
 
+function syncPrivacyLabel(enabled) {
+  if (privacyLabel) {
+    privacyLabel.textContent = enabled ? 'Opt-in threat hashes active.' : 'Local-only scan.';
+  }
+}
+
 async function initOptInToggle() {
   if (!chrome.storage?.local || !optInBox) return false;
-  const stored = await chrome.storage.local.get({ hiveMindOptIn: false });
-  optInBox.checked = Boolean(stored.hiveMindOptIn);
-  if (privacyLabel) {
-    privacyLabel.textContent = optInBox.checked ? 'Opt-in threat hashes active.' : 'Local-only scan.';
+  const stored = await chrome.storage.local.get({ hiveMindOptIn: false, hiveMindPrompted: false });
+  const enabled = Boolean(stored.hiveMindOptIn);
+  optInBox.checked = enabled;
+  syncPrivacyLabel(enabled);
+
+  if (hivePrompt && !stored.hiveMindPrompted) {
+    hivePrompt.hidden = false;
+
+    const choose = async (accept) => {
+      optInBox.checked = accept;
+      syncPrivacyLabel(accept);
+      hivePrompt.hidden = true;
+      await chrome.storage.local.set({ hiveMindOptIn: accept, hiveMindPrompted: true });
+    };
+
+    hiveAcceptBtn?.addEventListener('click', () => choose(true));
+    hiveDeclineBtn?.addEventListener('click', () => choose(false));
   }
+
   optInBox.addEventListener('change', async () => {
-    await chrome.storage.local.set({ hiveMindOptIn: optInBox.checked });
-    if (privacyLabel) {
-      privacyLabel.textContent = optInBox.checked ? 'Opt-in threat hashes active.' : 'Local-only scan.';
-    }
+    const next = optInBox.checked;
+    syncPrivacyLabel(next);
+    if (hivePrompt) hivePrompt.hidden = true;
+    await chrome.storage.local.set({ hiveMindOptIn: next, hiveMindPrompted: true });
   });
-  return optInBox.checked;
+
+  return enabled;
 }
 
 async function run() {

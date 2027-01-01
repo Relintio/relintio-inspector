@@ -55,7 +55,8 @@ export async function collectFromPage() {
     label: 'page markup',
     url: location.href,
     body: document.documentElement.outerHTML
-      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '<script></script>'),
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '<script></script>')
+      .replace(/<(?:pre|code|textarea)\b[^>]*>[\s\S]*?<\/(?:pre|code|textarea)>/gi, ''),
   }));
 
   const scripts = [...document.querySelectorAll('script')];

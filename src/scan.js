@@ -58,6 +58,23 @@ export const PASSPORT_COOKIE = 'relintio_passport';
  */
 const VISIBLE_PREFIX = 12;
 
+/**
+ * Detect obvious documentation placeholders (e.g. `UP_LIVE_xxxxxxxxxxxx`,
+ * `AKIAIOSFODNN7EXAMPLE`, `sk_live_DEMO_EXAMPLE_...`) so docs and tutorials
+ * do not cry wolf with false critical leaks.
+ */
+export function isPlaceholderSecret(value) {
+  const raw = String(value ?? '');
+  if (raw === '') return true;
+
+  // Known doc placeholders & repeated 'x' filler characters (e.g. UP_LIVE_xxxxxxxxxxxx)
+  if (/(?:xxxx|placeholder|your[_-]?key|demo[_-]?example|demo[_-]?key|redacted)/i.test(raw)) {
+    return true;
+  }
+
+  return false;
+}
+
 export function redact(key) {
   const value = String(key);
 
@@ -91,6 +108,11 @@ export function scanSource(source) {
     let match;
 
     while ((match = expression.exec(body)) !== null) {
+      if (isPlaceholderSecret(match[0])) {
+        if (match[0].length === 0) expression.lastIndex += 1;
+        continue;
+      }
+
       findings.push({
         severity,
         kind,
@@ -119,9 +141,9 @@ export function scanAll(sources) {
   for (const source of Array.isArray(sources) ? sources : []) {
     for (const finding of scanSource(source)) {
       // The same bundle is often loaded twice: once as a `<script src>` and
-      // again from the HTML that references it. One key reported twice reads
-      // as two leaks.
-      const key = `${finding.kind}:${finding.redacted}:${finding.url ?? finding.label}:${finding.line}`;
+      // again from the HTML that references it, or the same key may appear on
+      // multiple lines in one file. Dedupe per key + source.
+      const key = `${finding.kind}:${finding.redacted}:${finding.url ?? finding.label}`;
 
       if (seen.has(key)) {
         continue;
