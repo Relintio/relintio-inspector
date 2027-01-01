@@ -36,9 +36,10 @@ export const THREAT_PATTERNS = [
 
 const SENSITIVE_COOKIE_RE = /(?:^|[_-])(session|sessid|token|jwt|auth|access_token|id_token)(?:$|[_-])/i;
 
-// Double-submit CSRF cookies (Laravel XSRF-TOKEN, Angular/Rails/Django CSRF)
-// are intentionally readable by frontend JavaScript and must not be flagged.
-const CSRF_COOKIE_RE = /^(?:xsrf|csrf)[_-]?token$|^(?:_csrf|csrftoken|__host-csrf|__secure-csrf)/i;
+// Double-submit CSRF cookies and client-side analytics/attribution cookies
+// (e.g. Laravel XSRF-TOKEN, WooCommerce Sourcebuster sbjs_session, Hotjar _hjSession)
+// are intentionally created/read by frontend JavaScript and are NOT auth sessions.
+const NON_AUTH_COOKIE_RE = /^(?:xsrf|csrf)[_-]?token$|^(?:_csrf|csrftoken|__host-csrf|__secure-csrf|sbjs_session|_hjSession|_hjSessionUser|ajs_|mp_|ph_|_ga|_gid|_clsk|wp-settings)/i;
 
 function lineOf(body, index) {
   let line = 1;
@@ -143,7 +144,7 @@ export function scanBrowserThreats({ sources = [], cookies = [], url = '' } = {}
 
   const exposedAuthCookies = (Array.isArray(cookies) ? cookies : [])
     .map((c) => String(c?.name ?? ''))
-    .filter((name) => name && name !== PASSPORT_COOKIE && !CSRF_COOKIE_RE.test(name) && SENSITIVE_COOKIE_RE.test(name));
+    .filter((name) => name && name !== PASSPORT_COOKIE && !NON_AUTH_COOKIE_RE.test(name) && SENSITIVE_COOKIE_RE.test(name));
 
   if (exposedAuthCookies.length > 0) {
     threats.push({

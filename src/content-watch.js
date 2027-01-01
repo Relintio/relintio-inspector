@@ -29,7 +29,7 @@
 
   const PLACEHOLDER_RE = /(?:xxxx|placeholder|your[_-]?key|demo[_-]?example|demo[_-]?key|redacted)/i;
   const SENSITIVE_COOKIE_RE = /(?:^|[_-])(session|sessid|token|jwt|auth|access_token|id_token)(?:$|[_-])/i;
-  const CSRF_COOKIE_RE = /^(?:xsrf|csrf)[_-]?token$|^(?:_csrf|csrftoken|__host-csrf|__secure-csrf)/i;
+  const NON_AUTH_COOKIE_RE = /^(?:xsrf|csrf)[_-]?token$|^(?:_csrf|csrftoken|__host-csrf|__secure-csrf|sbjs_session|_hjSession|_hjSessionUser|ajs_|mp_|ph_|_ga|_gid|_clsk|wp-settings)/i;
 
   function scanLightweight() {
     const criticalKeys = new Set();
@@ -55,7 +55,7 @@
       }
 
       const exposedAuth = cookies.filter(
-        (name) => name !== 'relintio_passport' && !CSRF_COOKIE_RE.test(name) && SENSITIVE_COOKIE_RE.test(name),
+        (name) => name !== 'relintio_passport' && !NON_AUTH_COOKIE_RE.test(name) && SENSITIVE_COOKIE_RE.test(name),
       );
       if (exposedAuth.length > 0) {
         warningCount += 1;

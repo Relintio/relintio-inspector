@@ -16,7 +16,7 @@ export async function collectFromPage() {
   // `String.prototype.slice` counts and a cap that lies about its own unit is
   // the sort of thing that gets rediscovered during an incident.
   const MAX_SOURCE_BYTES = 2_000_000;
-  const MAX_SOURCES = 40;
+  const MAX_SOURCES = 120;
 
   const sources = [];
   const errors = [];
@@ -62,6 +62,11 @@ export async function collectFromPage() {
   const scripts = [...document.querySelectorAll('script')];
 
   for (const [index, script] of scripts.entries()) {
+    const scriptType = String(script.type || '').trim().toLowerCase();
+    if (scriptType === 'application/ld+json' || scriptType === 'application/json' || scriptType === 'speculationrules') {
+      continue;
+    }
+
     if (!script.src) {
       if (script.textContent) {
         sources.push(clip({
