@@ -71,16 +71,15 @@ There is nothing to configure. No options page, no storage, no account, no state
 
 ## Permissions
 
-Two, and no host permissions at all. A security vendor's extension that reads every site you visit is a worse trade than the problem it solves.
+Three minimal permissions, and no `webRequest` or `cookies` access.
 
 | Permission | Why it is needed |
 | --- | --- |
-| `activeTab` | Grants access to the one tab whose toolbar icon you clicked, for that click only. It is what lets the extension read the page you are inspecting, and it expires: there is no way to reach a tab you have not opened the popup on. |
-| `scripting` | Required by `chrome.scripting.executeScript`, which runs the one-shot collection function in that tab. It is what makes a content script on every page unnecessary. |
+| `activeTab` | Grants access to the active tab when you click the toolbar icon to run a full deep scan. |
+| `scripting` | Required by `chrome.scripting.executeScript`, which runs the on-demand collector inside the inspected tab. |
+| `storage` | Persists your local opt-in preference for sharing anonymized threat hashes with Hive Mind (disabled by default until you opt in). |
 
-Nothing else is declared. No `host_permissions`, no `background` service worker, no `storage`, no `webRequest`, no `cookies`. The manifest sets `script-src 'self'; object-src 'none'` for extension pages, and every byte of code ships in the package. Nothing is fetched or evaluated at runtime.
-
-The extension makes no network requests of its own. The only fetches are for the page's own script URLs, issued from inside that page with `credentials: 'omit'`. Nothing you look at is sent anywhere, because there is nowhere for it to be sent.
+A lightweight `document_idle` content watcher (`src/content-watch.js`) and MV3 background service worker (`src/background.js`) update the toolbar badge automatically when a visited page exposes leaked keys or suspicious skimmers. All scanning runs locally in the browser; nothing is transmitted unless you explicitly opt into Hive Mind threat-hash sharing. The manifest enforces `script-src 'self'; object-src 'none'` for extension pages, and every byte of code ships in the package.
 
 `src/popup.js` builds its output with `createElement` and text nodes and never assigns page-derived content to `innerHTML`. Everything it displays (script URLs, header values, labels) is controlled by the page being inspected, and the popup runs with the extension's own origin and privileges.
 
@@ -106,7 +105,7 @@ The extension makes no network requests of its own. The only fetches are for the
 npm test
 ```
 
-40 tests, no dependencies, `node --test`. `src/scan.js` holds the patterns, the redaction, the detection and the summary, and is deliberately pure (no `chrome.*`, no DOM), so all of it is testable in Node. That is where most of the suite points, because it is the part of this extension that can hurt someone: by missing a published key, by printing one, or by crying wolf over a publishable key until nobody reads the panel. `test/collect.test.mjs` covers the other half, with the four page globals stubbed, because a source cut short without saying so produces the same wrong answer from a scanner that is working perfectly.
+49 tests, no dependencies, `node --test`. `src/scan.js` holds the patterns, the redaction, the detection and the summary, and is deliberately pure (no `chrome.*`, no DOM), so all of it is testable in Node. That is where most of the suite points, because it is the part of this extension that can hurt someone: by missing a published key, by printing one, or by crying wolf over a publishable key until nobody reads the panel. `test/collect.test.mjs` covers the other half, with the four page globals stubbed, because a source cut short without saying so produces the same wrong answer from a scanner that is working perfectly.
 
 Reload from `chrome://extensions` after editing. There is no watcher and nothing to compile.
 

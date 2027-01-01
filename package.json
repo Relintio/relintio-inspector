@@ -1,9 +1,9 @@
 {
   "name": "relintio-inspector",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.1.0",
   "type": "module",
-  "description": "Chrome extension: inspect Relintio protection on any page, and catch a licence key that reached the browser.",
+  "description": "Chrome extension: lint any website for leaked API keys, skimmers, and insecure cookies, and inspect Relintio runtime protection.",
   "scripts": {
     "test": "node --test --test-timeout=10000 test/*.test.mjs"
   }
